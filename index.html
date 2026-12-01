@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>三相四线错接线解析仿真系统 | 电能计量六角图工程工作台</title>
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- 顶部工业仪表状态栏 -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-badge">DL/T 825</div>
+      <div>
+        <h1>三相四线错接线解析仿真程序</h1>
+        <p class="subtitle">三相三元件有功电能计量 · 实时六角图相量解算 · 更正系数推导与反向查错系统</p>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <div class="status-pill" id="headerSeqBadge">正相序 ABC</div>
+      <div class="status-pill status-normal" id="headerMeterState">正向计量</div>
+      <button type="button" class="btn btn-outline btn-sm" id="btnResetNormal" title="恢复标准正相序正常接线">
+        复位标准接线
+      </button>
+    </div>
+  </header>
+
+  <!-- 顶部主功能模式切换导航 -->
+  <nav class="mode-tabs" aria-label="功能模块切换">
+    <button type="button" class="tab-btn active" data-tab="workbench">
+      1. 仿真解析工作台
+    </button>
+    <button type="button" class="tab-btn" data-tab="reverse">
+      2. 六角图反向查错
+    </button>
+    <button type="button" class="tab-btn" data-tab="presets">
+      3. 典型错接线案例库 (12例)
+    </button>
+    <button type="button" class="tab-btn" data-tab="quiz">
+      4. 实战盲测考核
+    </button>
+  </nav>
+
+  <main class="container">
+    <!-- ==================== 视图 1：仿真解析工作台 ==================== -->
+    <section id="tab-workbench" class="tab-panel active">
+      <div class="workbench-grid">
+        <!-- 左栏：电气参数与端子接线配置面板 -->
+        <div class="panel-stack">
+          <div class="card">
+            <div class="card-header">
+              <h2>电网相序与负载参数</h2>
+              <span class="badge-tag" id="loadNatureBadge">感性滞后</span>
+            </div>
+            <div class="card-body">
+              <!-- 相序选择 -->
+              <div class="form-group">
+                <label class="form-label">电网输入相序 (Phase Sequence)</label>
+                <div class="segmented-control" role="radiogroup" aria-label="相序选择">
+                  <button type="button" class="seg-btn active" data-seq="ABC">正相序 (ABC / U-V-W)</button>
+                  <button type="button" class="seg-btn" data-seq="ACB">逆相序 (ACB / U-W-V)</button>
+                </div>
+              </div>
+
+              <!-- 功率因数角 φ -->
+              <div class="form-group">
+                <div class="label-row">
+                  <label class="form-label" for="phiSlider">负载功率因数角 φ (°)</label>
+                  <div class="inline-num-wrap">
+                    <input type="number" id="phiInput" min="-90" max="90" step="1" value="30" class="input-sm num-font" />
+                    <span class="unit-text">°</span>
+                  </div>
+                </div>
+                <input type="range" id="phiSlider" min="-90" max="90" step="1" value="30" class="range-slider" />
+                <div class="phi-quick-btns">
+                  <button type="button" class="chip-btn" data-phi="-45">-45°(容)</button>
+                  <button type="button" class="chip-btn" data-phi="-30">-30°(容)</button>
+                  <button type="button" class="chip-btn" data-phi="0">0°(阻)</button>
+                  <button type="button" class="chip-btn active" data-phi="30">+30°(感)</button>
+                  <button type="button" class="chip-btn" data-phi="45">+45°(感)</button>
+                  <button type="button" class="chip-btn" data-phi="60">+60°(感)</button>
+                </div>
+                <div class="trig-readout num-font">
+                  <div><span>cosφ = </span><strong id="cosPhiVal">0.8660</strong></div>
+                  <div><span>sinφ = </span><strong id="sinPhiVal">0.5000</strong></div>
+                </div>
+              </div>
+
+              <!-- 额定二次电压与电流 -->
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="form-label" for="nominalUInput">额定相电压 U (V)</label>
+                  <input type="number" id="nominalUInput" min="10" max="10000" step="1" value="220" class="form-control num-font" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="nominalIInput">额定相电流 I (A)</label>
+                  <input type="number" id="nominalIInput" min="0.1" max="1000" step="0.1" value="5" class="form-control num-font" />
+                </div>
+              </div>
+
+              <!-- 表计零线断线开关 -->
+              <div class="fault-toggle-box">
+                <label class="checkbox-row" for="neutralOpenToggle">
+                  <input type="checkbox" id="neutralOpenToggle" />
+                  <span class="checkbox-title">模拟表计零线端子断线 (弥尔曼星点漂移)</span>
+                </label>
+                <p class="help-text" id="neutralStatusHint">
+                  零线完好：表计电压线圈星点 O' 锁定于电网中性点 N (U_O'N = 0 V)。
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 端子接线矩阵 -->
+          <div class="card">
+            <div class="card-header">
+              <h2>电能表三元件端子接线配置</h2>
+              <select id="quickPresetSelect" class="select-sm" aria-label="快速载入预设案例">
+                <option value="">-- 快速载入典型案例 --</option>
+              </select>
+            </div>
+            <div class="card-body">
+              <div class="wiring-matrix">
+                <div class="matrix-head">
+                  <span>计量元件</span>
+                  <span>电压端子接入</span>
+                  <span>电流端子接入</span>
+                  <span>极性快切</span>
+                </div>
+                <!-- 第一元件 -->
+                <div class="matrix-row">
+                  <span class="el-tag el-1">第 1 元件</span>
+                  <select id="u1Select" class="form-control num-font">
+                    <option value="Ua" selected>Ua (A相电压)</option>
+                    <option value="Ub">Ub (B相电压)</option>
+                    <option value="Uc">Uc (C相电压)</option>
+                    <option value="Open">Open (断相)</option>
+                  </select>
+                  <select id="i1Select" class="form-control num-font">
+                    <option value="+Ia" selected>+Ia (正向)</option>
+                    <option value="-Ia">-Ia (反接)</option>
+                    <option value="+Ib">+Ib (正向)</option>
+                    <option value="-Ib">-Ib (反接)</option>
+                    <option value="+Ic">+Ic (正向)</option>
+                    <option value="-Ic">-Ic (反接)</option>
+                    <option value="Open">Open (断流)</option>
+                  </select>
+                  <button type="button" class="btn btn-xs btn-flip" data-flip="0" title="翻转第1元件电流极性">±反接</button>
+                </div>
+                <!-- 第二元件 -->
+                <div class="matrix-row">
+                  <span class="el-tag el-2">第 2 元件</span>
+                  <select id="u2Select" class="form-control num-font">
+                    <option value="Ua">Ua (A相电压)</option>
+                    <option value="Ub" selected>Ub (B相电压)</option>
+                    <option value="Uc">Uc (C相电压)</option>
+                    <option value="Open">Open (断相)</option>
+                  </select>
+                  <select id="i2Select" class="form-control num-font">
+                    <option value="+Ia">+Ia (正向)</option>
+                    <option value="-Ia">-Ia (反接)</option>
+                    <option value="+Ib" selected>+Ib (正向)</option>
+                    <option value="-Ib">-Ib (反接)</option>
+                    <option value="+Ic">+Ic (正向)</option>
+                    <option value="-Ic">-Ic (反接)</option>
+                    <option value="Open">Open (断流)</option>
+                  </select>
+                  <button type="button" class="btn btn-xs btn-flip" data-flip="1" title="翻转第2元件电流极性">±反接</button>
+                </div>
+                <!-- 第三元件 -->
+                <div class="matrix-row">
+                  <span class="el-tag el-3">第 3 元件</span>
+                  <select id="u3Select" class="form-control num-font">
+                    <option value="Ua">Ua (A相电压)</option>
+                    <option value="Ub">Ub (B相电压)</option>
+                    <option value="Uc" selected>Uc (C相电压)</option>
+                    <option value="Open">Open (断相)</option>
+                  </select>
+                  <select id="i3Select" class="form-control num-font">
+                    <option value="+Ia">+Ia (正向)</option>
+                    <option value="-Ia">-Ia (反接)</option>
+                    <option value="+Ib">+Ib (正向)</option>
+                    <option value="-Ib">-Ib (反接)</option>
+                    <option value="+Ic" selected>+Ic (正向)</option>
+                    <option value="-Ic">-Ic (反接)</option>
+                    <option value="Open">Open (断流)</option>
+                  </select>
+                  <button type="button" class="btn btn-xs btn-flip" data-flip="2" title="翻转第3元件电流极性">±反接</button>
+                </div>
+              </div>
+
+              <!-- 端子拓扑直观接线示意条 -->
+              <div class="terminal-strip" id="terminalStripView" aria-label="电能表11端子排接线状态"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 中栏：实时六角图相量 SVG 与元件实测相角表 -->
+        <div class="panel-stack">
+          <div class="card">
+            <div class="card-header">
+              <h2>实时六角图 / 相量图 (Phasor Hexagram)</h2>
+              <span class="caption-note">规约：Ua 置 12 点钟 (0°)，逆时针旋转 ω</span>
+            </div>
+            <div class="card-body svg-panel-body">
+              <div class="svg-wrapper">
+                <svg id="mainPhasorSvg" viewBox="0 0 560 560" role="img" aria-label="实时三相六角相量图"></svg>
+              </div>
+              <div class="phasor-legend">
+                <span><i class="dot dot-ref"></i>虚线六角基准 (±Ua/Ub/Uc)</span>
+                <span><i class="dot dot-u1"></i>第1元件 (U1, I1)</span>
+                <span><i class="dot dot-u2"></i>第2元件 (U2, I2)</span>
+                <span><i class="dot dot-u3"></i>第3元件 (U3, I3)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>分元件相量夹角与功率明细表</h2>
+              <span class="caption-note">Φi 为电流滞后电压角 (0°~360°)</span>
+            </div>
+            <div class="card-body table-responsive">
+              <table class="data-table num-font">
+                <thead>
+                  <tr>
+                    <th>元件</th>
+                    <th>接入 (U / I)</th>
+                    <th>有效幅值</th>
+                    <th>滞后角 Φi</th>
+                    <th>cosΦi</th>
+                    <th>分相功率 Pi (W)</th>
+                    <th>状态</th>
+                  </tr>
+                </thead>
+                <tbody id="elementTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右栏：公式解析推导、更正系数与追补电量计算器 -->
+        <div class="panel-stack">
+          <div class="card">
+            <div class="card-header">
+              <h2>有功功率解析式推导与更正系数</h2>
+            </div>
+            <div class="card-body">
+              <div class="formula-box">
+                <div class="formula-line">
+                  <span class="f-label">第 1 元件 P₁ =</span>
+                  <code id="fExpr1">UI·cosφ</code>
+                </div>
+                <div class="formula-line">
+                  <span class="f-label">第 2 元件 P₂ =</span>
+                  <code id="fExpr2">UI·cosφ</code>
+                </div>
+                <div class="formula-line">
+                  <span class="f-label">第 3 元件 P₃ =</span>
+                  <code id="fExpr3">UI·cosφ</code>
+                </div>
+                <hr class="formula-divider" />
+                <div class="formula-line highlight">
+                  <span class="f-label">错接线总功率 P_err =</span>
+                  <code id="fExprTotal">3UI·cosφ</code>
+                </div>
+                <div class="formula-line sub">
+                  <span class="f-label">数值系数表达式 =</span>
+                  <code id="fExprDecimal">UI · (3.0000·cosφ + 0.0000·sinφ)</code>
+                </div>
+                <div class="formula-line">
+                  <span class="f-label">标准真实功率 P_true =</span>
+                  <code>3UI·cosφ</code>
+                </div>
+              </div>
+
+              <!-- 核心计量指标 KPI 卡片 -->
+              <div class="kpi-grid num-font">
+                <div class="kpi-box">
+                  <span class="kpi-title">实计有功 P_err</span>
+                  <strong class="kpi-val" id="kpiPerr">2857.88 W</strong>
+                </div>
+                <div class="kpi-box">
+                  <span class="kpi-title">应计真实功率 P_true</span>
+                  <strong class="kpi-val" id="kpiPtrue">2857.88 W</strong>
+                </div>
+                <div class="kpi-box kpi-primary">
+                  <span class="kpi-title">更正系数 K = P_true / P_err</span>
+                  <strong class="kpi-val" id="kpiKFactor">1.0000</strong>
+                </div>
+                <div class="kpi-box">
+                  <span class="kpi-title">计量相对误差率 γ%</span>
+                  <strong class="kpi-val" id="kpiErrorPct">0.00%</strong>
+                </div>
+              </div>
+
+              <div class="diagnostic-callout" id="workbenchDiagnosisNote"></div>
+            </div>
+          </div>
+
+          <!-- 追补电量与差错电费计算器 -->
+          <div class="card">
+            <div class="card-header">
+              <h2>差错追补电量计算器</h2>
+              <button type="button" class="btn btn-xs btn-outline" id="btnNegateKwh" title="切换抄见有功电量正负号">切换正负号</button>
+            </div>
+            <div class="card-body">
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="form-label" for="meteredKwhInput">故障期抄见电量 W_err (kWh)</label>
+                  <input type="number" id="meteredKwhInput" step="10" value="1200" class="form-control num-font" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="tariffInput">核算电度电价 (元/kWh)</label>
+                  <input type="number" id="tariffInput" min="0" step="0.01" value="0.65" class="form-control num-font" />
+                </div>
+              </div>
+
+              <div class="recovery-result num-font" id="recoveryResultBox">
+                <div class="rec-row">
+                  <span>实际应计电量 W_true = K · W_err</span>
+                  <strong id="recTrueKwh">1200.00 kWh</strong>
+                </div>
+                <div class="rec-row">
+                  <span>应追补/退补电量 ΔW = W_true - W_err</span>
+                  <strong id="recDeltaKwh" class="text-primary">0.00 kWh</strong>
+                </div>
+                <div class="rec-row">
+                  <span>差错电费核算 ΔFee</span>
+                  <strong id="recDeltaFee">0.00 元</strong>
+                </div>
+                <p class="rec-note" id="recWarningNote"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 2：六角图反向查错 ==================== -->
+    <section id="tab-reverse" class="tab-panel">
+      <div class="reverse-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>现场校验仪实测判据输入</h2>
+            <button type="button" class="btn btn-xs btn-outline" id="btnImportCurrentToReverse">
+              采样当前工作台实测值
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="form-group">
+              <label class="form-label">反推匹配模式</label>
+              <div class="segmented-control">
+                <button type="button" class="seg-btn active" data-revmode="angles">按实测 U-I 滞后相位角 Φi</button>
+                <button type="button" class="seg-btn" data-revmode="signs">按分元件有功功率方向 (+/0/-)</button>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label class="form-label" for="revSeqSelect">现场实测电压相序</label>
+                <select id="revSeqSelect" class="form-control">
+                  <option value="ABC" selected>正相序 (ABC)</option>
+                  <option value="ACB">逆相序 (ACB)</option>
+                  <option value="ANY">未知 / 全部搜索</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="revPhiInput">估计负载阻抗角 φ (°)</label>
+                <input type="number" id="revPhiInput" min="-85" max="85" step="1" value="30" class="form-control num-font" />
+              </div>
+            </div>
+
+            <!-- 按角度输入区块 -->
+            <div id="revAnglesBlock" class="rev-sub-block">
+              <div class="form-group">
+                <label class="form-label" for="revTolInput">实测相位角匹配容差 ±Δθ (°)</label>
+                <input type="number" id="revTolInput" min="1" max="45" step="1" value="8" class="form-control num-font" />
+              </div>
+              <div class="rev-el-inputs">
+                <div class="rev-el-row">
+                  <span class="el-tag el-1">元件 1</span>
+                  <input type="number" id="revAng1" min="0" max="360" step="1" value="210" class="form-control num-font" placeholder="滞后角 0~360°" />
+                  <label class="inline-chk"><input type="checkbox" id="revOpen1" /> 断相/断流</label>
+                </div>
+                <div class="rev-el-row">
+                  <span class="el-tag el-2">元件 2</span>
+                  <input type="number" id="revAng2" min="0" max="360" step="1" value="30" class="form-control num-font" placeholder="滞后角 0~360°" />
+                  <label class="inline-chk"><input type="checkbox" id="revOpen2" /> 断相/断流</label>
+                </div>
+                <div class="rev-el-row">
+                  <span class="el-tag el-3">元件 3</span>
+                  <input type="number" id="revAng3" min="0" max="360" step="1" value="30" class="form-control num-font" placeholder="滞后角 0~360°" />
+                  <label class="inline-chk"><input type="checkbox" id="revOpen3" /> 断相/断流</label>
+                </div>
+              </div>
+            </div>
+
+            <!-- 按分相功率正负号输入区块 -->
+            <div id="revSignsBlock" class="rev-sub-block hidden">
+              <div class="rev-el-inputs">
+                <div class="rev-el-row">
+                  <span class="el-tag el-1">元件 1 功率方向</span>
+                  <select id="revSign1" class="form-control">
+                    <option value="+">+ (正向有功 P1 &gt; 0)</option>
+                    <option value="-" selected>- (反向有功 P1 &lt; 0)</option>
+                    <option value="0">0 (无功率 P1 = 0)</option>
+                  </select>
+                </div>
+                <div class="rev-el-row">
+                  <span class="el-tag el-2">元件 2 功率方向</span>
+                  <select id="revSign2" class="form-control">
+                    <option value="+" selected>+ (正向有功 P2 &gt; 0)</option>
+                    <option value="-">- (反向有功 P2 &lt; 0)</option>
+                    <option value="0">0 (无功率 P2 = 0)</option>
+                  </select>
+                </div>
+                <div class="rev-el-row">
+                  <span class="el-tag el-3">元件 3 功率方向</span>
+                  <select id="revSign3" class="form-control">
+                    <option value="+" selected>+ (正向有功 P3 &gt; 0)</option>
+                    <option value="-">- (反向有功 P3 &lt; 0)</option>
+                    <option value="0">0 (无功率 P3 = 0)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="fault-toggle-box mt-12">
+              <label class="checkbox-row">
+                <input type="checkbox" id="revLockNormalU" checked />
+                <span>已知表计端电压为正常接线 (U1=Ua, U2=Ub, U3=Uc)</span>
+              </label>
+              <label class="checkbox-row mt-6">
+                <input type="checkbox" id="revStandardOnly" checked />
+                <span>过滤同相重复短接异常（仅检索常规互感器错接线）</span>
+              </label>
+              <label class="checkbox-row mt-6">
+                <input type="checkbox" id="revNeutralOpen" />
+                <span>包含表计零线断线状态计算</span>
+              </label>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-block mt-12" id="btnRunDiagnosis">
+              执行全空间错接线匹配检索
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>候选错接线方案匹配结果</h2>
+            <span class="badge-tag" id="revMatchCountBadge">待检索</span>
+          </div>
+          <div class="card-body table-responsive">
+            <table class="data-table num-font">
+              <thead>
+                <tr>
+                  <th>相序</th>
+                  <th>电压端子 (U1/U2/U3)</th>
+                  <th>电流端子 (I1/I2/I3)</th>
+                  <th>最大角偏差</th>
+                  <th>有功功率表达式</th>
+                  <th>更正系数 K</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="reverseResultBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 3：典型错接线案例库 ==================== -->
+    <section id="tab-presets" class="tab-panel">
+      <div class="presets-toolbar">
+        <div class="filter-chips" id="presetCategoryBar">
+          <button type="button" class="chip-btn active" data-cat="ALL">全部案例 (12)</button>
+          <button type="button" class="chip-btn" data-cat="标准基准">标准基准</button>
+          <button type="button" class="chip-btn" data-cat="极性反接">极性反接</button>
+          <button type="button" class="chip-btn" data-cat="断相断流">断相断流</button>
+          <button type="button" class="chip-btn" data-cat="跨相互换">跨相互换</button>
+          <button type="button" class="chip-btn" data-cat="复合故障">复合故障</button>
+        </div>
+      </div>
+      <div class="presets-grid" id="presetsGridContainer"></div>
+    </section>
+
+    <!-- ==================== 视图 4：实战盲测考核 ==================== -->
+    <section id="tab-quiz" class="tab-panel">
+      <div class="quiz-header-bar card">
+        <div class="quiz-stats num-font">
+          <div>已考核题数：<strong id="quizTotalCount">0</strong></div>
+          <div>满分通过数：<strong id="quizPassCount">0</strong></div>
+          <div>当前连对纪录：<strong id="quizStreakCount">0</strong></div>
+        </div>
+        <div class="quiz-actions">
+          <button type="button" class="btn btn-primary" id="btnNewQuiz">生成随机盲测考题</button>
+          <button type="button" class="btn btn-outline" id="btnLoadQuizToWorkbench" disabled>同步至主工作台复盘</button>
+        </div>
+      </div>
+
+      <div class="quiz-grid mt-16">
+        <!-- 盲测现场校验仪读数与隐匿标签六角图 -->
+        <div class="card">
+          <div class="card-header">
+            <h2>现场电能表校验仪实测屏显（盲测模式）</h2>
+            <span class="badge-tag" id="quizConditionBadge">待抽题</span>
+          </div>
+          <div class="card-body svg-panel-body">
+            <div class="svg-wrapper">
+              <svg id="quizPhasorSvg" viewBox="0 0 560 560" role="img" aria-label="盲测考核六角图"></svg>
+            </div>
+            <div class="table-responsive w-full mt-12">
+              <table class="data-table num-font">
+                <thead>
+                  <tr>
+                    <th>表计元件</th>
+                    <th>实测电压 Ui (V)</th>
+                    <th>实测电流 Ii (A)</th>
+                    <th>电流滞后角 Φi</th>
+                    <th>分相有功 Pi (W)</th>
+                  </tr>
+                </thead>
+                <tbody id="quizMeterTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 考生接线判定答题卡 -->
+        <div class="card">
+          <div class="card-header">
+            <h2>错接线诊断答题卡</h2>
+          </div>
+          <div class="card-body">
+            <p class="help-text mb-12" id="quizHintText">
+              观察左侧校验仪实测三元件电压向量（U1/U2/U3）、电流向量（I1/I2/I3）与虚线三相基准轴的相对位置关系，推断实际端子接线及更正系数 K。
+            </p>
+
+            <div class="wiring-matrix quiz-matrix">
+              <div class="matrix-head">
+                <span>计量元件</span>
+                <span>判定电压接入</span>
+                <span>判定电流接入</span>
+              </div>
+              <div class="matrix-row">
+                <span class="el-tag el-1">第 1 元件</span>
+                <select id="quizU1" class="form-control num-font">
+                  <option value="Ua">Ua</option>
+                  <option value="Ub">Ub</option>
+                  <option value="Uc">Uc</option>
+                  <option value="Open">Open (断相)</option>
+                </select>
+                <select id="quizI1" class="form-control num-font">
+                  <option value="+Ia">+Ia</option>
+                  <option value="-Ia">-Ia</option>
+                  <option value="+Ib">+Ib</option>
+                  <option value="-Ib">-Ib</option>
+                  <option value="+Ic">+Ic</option>
+                  <option value="-Ic">-Ic</option>
+                  <option value="Open">Open (断流)</option>
+                </select>
+              </div>
+              <div class="matrix-row">
+                <span class="el-tag el-2">第 2 元件</span>
+                <select id="quizU2" class="form-control num-font">
+                  <option value="Ua">Ua</option>
+                  <option value="Ub" selected>Ub</option>
+                  <option value="Uc">Uc</option>
+                  <option value="Open">Open (断相)</option>
+                </select>
+                <select id="quizI2" class="form-control num-font">
+                  <option value="+Ia">+Ia</option>
+                  <option value="-Ia">-Ia</option>
+                  <option value="+Ib" selected>+Ib</option>
+                  <option value="-Ib">-Ib</option>
+                  <option value="+Ic">+Ic</option>
+                  <option value="-Ic">-Ic</option>
+                  <option value="Open">Open (断流)</option>
+                </select>
+              </div>
+              <div class="matrix-row">
+                <span class="el-tag el-3">第 3 元件</span>
+                <select id="quizU3" class="form-control num-font">
+                  <option value="Ua">Ua</option>
+                  <option value="Ub">Ub</option>
+                  <option value="Uc" selected>Uc</option>
+                  <option value="Open">Open (断相)</option>
+                </select>
+                <select id="quizI3" class="form-control num-font">
+                  <option value="+Ia">+Ia</option>
+                  <option value="-Ia">-Ia</option>
+                  <option value="+Ib">+Ib</option>
+                  <option value="-Ib">-Ib</option>
+                  <option value="+Ic" selected>+Ic</option>
+                  <option value="-Ic">-Ic</option>
+                  <option value="Open">Open (断流)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group mt-12">
+              <label class="form-label" for="quizKInput">
+                计算当前工况更正系数 K（若表计停走无法定义请填 0 或留空，允许误差 ±0.05）
+              </label>
+              <input type="number" id="quizKInput" step="0.01" placeholder="例如：3 或 -1.5" class="form-control num-font" />
+            </div>
+
+            <button type="button" class="btn btn-primary btn-block mt-12" id="btnSubmitQuiz">
+              提交诊断判卷
+            </button>
+
+            <div id="quizFeedbackBox" class="quiz-feedback hidden mt-16"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>三相四线三元件电能计量错接线解析仿真系统 · 纯静态高精度向量计算内核</span>
+  </footer>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
